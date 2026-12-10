@@ -56,6 +56,7 @@ final class StreamClient {
     private Disposable subscription;
     private long generation;
     private String state = "Disconnected";
+    private URI streamUrl;
     private String bootId;
     private JsonNode hello;
     private Instant lastHeartbeat;
@@ -86,6 +87,7 @@ final class StreamClient {
     synchronized void connect(String url) {
         URI uri = httpUri(url);
         disconnect();
+        streamUrl = uri;
         long current = generation;
         recent.clear();
         bootId = null;
@@ -240,10 +242,11 @@ final class StreamClient {
         if (subscription != null) subscription.dispose();
         subscription = null;
         state = "Disconnected";
+        streamUrl = null;
     }
 
     synchronized Status status() {
-        return new Status(state, hello, lastHeartbeat, packets, sequenceGaps, gapEvents, List.copyOf(recent));
+        return new Status(state, hello, lastHeartbeat, packets, sequenceGaps, gapEvents, List.copyOf(recent), streamUrl);
     }
 
     private static URI httpUri(String url) {
@@ -255,7 +258,11 @@ final class StreamClient {
         return uri;
     }
 
-    record Observation(String type, String id, String text, JsonNode json, String hex) {}
+    record Observation(String type, String id, String text, JsonNode json, String hex, Instant receivedAt) {
+        Observation(String type, String id, String text, JsonNode json, String hex) {
+            this(type, id, text, json, hex, Instant.now());
+        }
+    }
     private record ResumeCursor(String id, String bootId, long sequence) {}
 
     private static final class SequenceJump extends RuntimeException {
@@ -264,5 +271,5 @@ final class StreamClient {
         }
     }
     record Status(String state, JsonNode hello, Instant lastHeartbeat, long packets, long sequenceGaps,
-                  long gapEvents, List<Observation> recent) {}
+                  long gapEvents, List<Observation> recent, URI streamUrl) {}
 }

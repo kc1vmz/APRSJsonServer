@@ -23,6 +23,8 @@ import java.io.*;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
+import java.util.Locale;
+import java.util.Arrays;
 
 /** TM-D710G command/converse protocol. One reader preserves packets during command exchanges. */
 final class KenwoodSession implements AutoCloseable {
@@ -91,6 +93,26 @@ final class KenwoodSession implements AutoCloseable {
         if (closed || failure != null) throw new IOException("Kenwood connection closed", failure);
         output.write(text.getBytes(StandardCharsets.US_ASCII));
         output.flush();
+    }
+
+    synchronized void send(TransmitPacket packet) throws IOException {
+        // Native command mode represents source/path with TNC commands.
+        command("MYCALL " + packet.source().toUpperCase(Locale.ROOT) + "\r", 3000);
+        String destination = packet.route()[0].replace("*", "");
+        String path = String.join(",", Arrays.copyOfRange(packet.route(), 1, packet.route().length))
+                .replace("*", "");
+        command("UNPROTO " + destination + (path.isEmpty() ? "" : " VIA " + path) + "\r", 3000);
+        write("CONVERS\r");
+        try {
+            Thread.sleep(500);
+            write(new String(packet.information(), StandardCharsets.US_ASCII) + "\r");
+            Thread.sleep(500);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Kenwood transmission interrupted", e);
+        }
+        command("\003", 3000);
+        command("MYCALL " + config.username() + "\r", 3000);
     }
 
     byte[] read() throws IOException {

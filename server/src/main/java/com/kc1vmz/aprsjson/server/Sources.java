@@ -34,6 +34,8 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -81,12 +83,12 @@ final class Sources {
 
     synchronized List<PublicFeed> publicFeeds() {
         var feeds = new ArrayList<PublicFeed>();
-        feeds.add(new PublicFeed("all", "All sources", "COMBINED", true, "AVAILABLE", "/api/v1/aprs/stream", station));
+        feeds.add(new PublicFeed("all", "All sources", "COMBINED", true, "AVAILABLE", "/api/v1/aprs/stream", station, false));
         for (Source source : sources.values()) {
             var config = source.config;
             String id = config.id().toString();
             feeds.add(new PublicFeed(id, config.label(), config.type().name(), config.active(), source.health(),
-                    "/api/v1/aprs/feeds/" + id + "/stream", config.producerStation()));
+                    "/api/v1/aprs/feeds/" + id + "/stream", config.producerStation(), source.txEnabled));
         }
         return feeds;
     }
@@ -94,6 +96,30 @@ final class Sources {
     synchronized Feed feed(UUID id) {
         Source source = sources.get(id);
         return source == null ? null : source.feed;
+    }
+
+    synchronized Connection transmitConnection(UUID id) {
+        return required(id).config;
+    }
+
+    synchronized boolean enqueue(UUID id, TransmitPacket packet, int spacingMs,
+                                 BooleanSupplier allowed,
+                                 Consumer<Boolean> completed) {
+        Source source = required(id);
+        return source.worker != null && source.worker.enqueue(packet, spacingMs, allowed, completed);
+    }
+
+    synchronized void enableTransmission(UUID id, boolean enabled) {
+        Source source = sources.get(id);
+        if (source != null) {
+            source.txEnabled = enabled;
+            source.feed.enableTransmission(enabled);
+        }
+        updateCombinedTransmission();
+    }
+
+    private void updateCombinedTransmission() {
+        combined.enableTransmission(sources.values().stream().anyMatch(source -> source.txEnabled));
     }
 
     synchronized Map<String, Object> dashboard() {
@@ -133,6 +159,7 @@ final class Sources {
             if (!existing.config.producerStation().equals(config.producerStation())) {
                 existing.feed.close();
                 existing.feed = sourceFeed(config);
+                existing.feed.enableTransmission(existing.txEnabled);
             } else {
                 existing.feed.resizeHistory(config.historyEvents());
             }
@@ -153,6 +180,7 @@ final class Sources {
         source.stop();
         source.feed.close();
         sources.remove(id);
+        updateCombinedTransmission();
     }
 
     private Source required(UUID id) {
@@ -229,7 +257,7 @@ final class Sources {
     record ProducerSettings(String station, Integer historyEvents) {}
 
     record PublicFeed(String id, String label, String type, boolean active, String health, String streamUrl,
-                      String producerStation) {}
+                      String producerStation, boolean txEnabled) {}
 
     private Feed sourceFeed(Connection config) {
         return new Feed(mapper, config::producerStation, bootTime, config.id().toString(), config.historyEvents());
@@ -238,6 +266,7 @@ final class Sources {
     private final class Source {
         Connection config;
         SourceWorker worker;
+        boolean txEnabled;
         Feed feed;
         private long received;
         private long rejected;

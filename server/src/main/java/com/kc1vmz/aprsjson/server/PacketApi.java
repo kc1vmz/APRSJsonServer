@@ -22,6 +22,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.io.File;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -29,11 +31,16 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import reactor.core.scheduler.Schedulers;
 import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
 import reactor.netty.http.server.HttpServer;
 import reactor.netty.http.server.HttpServerRequest;
 import reactor.netty.http.server.HttpServerResponse;
+import reactor.netty.http.Http11SslContextSpec;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.http.HttpStatus;
 
 @Component
 final class PacketApi {
@@ -41,20 +48,69 @@ final class PacketApi {
     private final Sources sources;
     private final ObjectMapper mapper;
     private final DisposableServer listener;
+    private final TransmissionService transmissions;
 
     PacketApi(Sources sources, ObjectMapper mapper, @Value("${aprs.api.address}") String address,
-              @Value("${aprs.api.port}") int port) {
+              @Value("${aprs.api.port}") int port, TransmissionService transmissions,
+              @Value("${aprs.api.tls-certificate:}") String certificate,
+              @Value("${aprs.api.tls-key:}") String key) {
         this.sources = sources;
         this.mapper = mapper;
+        this.transmissions = transmissions;
         // This listener has a dedicated route table and cannot dispatch to Spring management controllers.
-        listener = HttpServer.create().host(address).port(port)
+        HttpServer server = HttpServer.create().host(address).port(port);
+        if (certificate.isBlank() != key.isBlank())
+            throw new IllegalArgumentException("Both API TLS certificate and private key are required");
+        if (!certificate.isBlank()) {
+            server = server.secure(ssl -> ssl.sslContext(Http11SslContextSpec.forServer(
+                    new File(certificate), new File(key))));
+        }
+        listener = server
                 .route(routes -> routes
+                        .post(ROOT + "/tx", this::transmit)
+                        .get(ROOT + "/tx/{request}", this::transmissionStatus)
                         .get(ROOT + "/feeds", (request, response) -> json(response, sources.publicFeeds()))
                         .get(ROOT + "/stream", (request, response) -> stream(request, response, sources.combined))
                         .get(ROOT + "/events", (request, response) -> snapshot(request, response, sources.combined))
                         .get(ROOT + "/feeds/{id}/stream", (request, response) -> stream(request, response, feed(request)))
                         .get(ROOT + "/feeds/{id}/events", (request, response) -> snapshot(request, response, feed(request))))
                 .bindNow();
+    }
+
+    private Mono<Void> transmit(HttpServerRequest request, HttpServerResponse response) {
+        return Mono.defer(() -> {
+            UUID client = transmissions.authenticate(request.requestHeaders().get("Authorization"));
+            AtomicInteger size = new AtomicInteger();
+            return request.receive().map(buffer -> {
+                        if (size.addAndGet(buffer.readableBytes()) > Feed.MAX_RECORD_BYTES)
+                            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "TX request too large");
+                        byte[] bytes = new byte[buffer.readableBytes()];
+                        buffer.readBytes(bytes);
+                        return bytes;
+                    }).collect(ByteArrayOutputStream::new, ByteArrayOutputStream::writeBytes)
+                    .publishOn(Schedulers.boundedElastic())
+                    .flatMap(body -> {
+                        try {
+                            var result = transmissions.submit(client, mapper.readTree(body.toByteArray()));
+                            return json(response.status(result.status()), result.body());
+                        } catch (IOException e) {
+                            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid JSON");
+                        } catch (IllegalArgumentException e) {
+                            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+                        }
+                    });
+        }).onErrorResume(ResponseStatusException.class, error ->
+                json(response.status(error.getStatusCode().value()), Map.of("message", error.getReason())));
+    }
+
+    private Mono<Void> transmissionStatus(HttpServerRequest request, HttpServerResponse response) {
+        return Mono.fromCallable(() -> {
+            UUID client = transmissions.authenticate(request.requestHeaders().get("Authorization"));
+            return transmissions.status(client, request.param("request"));
+        }).subscribeOn(Schedulers.boundedElastic())
+                .flatMap(result -> json(response.status(result.status()), result.body()))
+                .onErrorResume(ResponseStatusException.class, error ->
+                        json(response.status(error.getStatusCode().value()), Map.of("message", error.getReason())));
     }
 
     private Feed feed(HttpServerRequest request) {

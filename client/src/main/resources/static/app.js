@@ -47,7 +47,7 @@ function serverUrl() {
   const host = address.includes(':') && !address.startsWith('[') ? '[' + address + ']' : address;
   if (!/^(?:[a-z0-9.-]+|\[[a-f0-9:.]+\])$/i.test(host))
     throw new Error('Enter a hostname, IPv4 address, or IPv6 address.');
-  return new URL('http://' + host + ':' + port);
+  return new URL($('server-scheme').value + '://' + host + ':' + port);
 }
 
 function resetFeeds() {
@@ -57,6 +57,7 @@ function resetFeeds() {
 }
 
 $('server-address').oninput = resetFeeds;
+$('server-scheme').onchange = resetFeeds;
 $('server-port').oninput = resetFeeds;
 
 $('discover').onclick = () => action(async () => {
@@ -74,6 +75,11 @@ $('discover').onclick = () => action(async () => {
   if (feeds.length) $('stream').value = '';
 });
 $('feed').onchange = () => { $('stream').value = ''; };
+
+function selectedStreamUrl() {
+  return $('stream').value.trim() || $('feed').value
+    || new URL('/api/v1/aprs/stream', serverUrl()).href;
+}
 
 function updateConnectionControls() {
   const connected = connectionState === 'Connected';
@@ -98,17 +104,47 @@ async function changeConnection(run) {
   }
 }
 
+let confirmedConnectionAction;
+
+function confirmConnection(title, message, run) {
+  confirmedConnectionAction = run;
+  $('connection-confirmation-title').textContent = title;
+  $('connection-confirmation-message').textContent = message;
+  $('connection-confirmation').showModal();
+}
+
+$('connection-confirmation-cancel').onclick = () => $('connection-confirmation').close();
+$('connection-confirmation').addEventListener('close', () => { confirmedConnectionAction = undefined; });
+$('connection-confirmation-ok').onclick = () => {
+  const run = confirmedConnectionAction;
+  $('connection-confirmation').close();
+  if (run) changeConnection(run);
+};
+
 $('connection').onsubmit = event => {
   event.preventDefault();
   if ($('connect').disabled) return;
-  changeConnection(async () => {
-    const url = $('stream').value.trim() || $('feed').value
-      || new URL('/api/v1/aprs/stream', serverUrl()).href;
-    await api('connect', {url});
+  action(async () => {
+    const url = selectedStreamUrl();
+    confirmConnection('Connect', 'Connect to ' + url + '?', () => api('connect', {url}));
   });
 };
-$('disconnect').onclick = () => changeConnection(() => api('disconnect', {}));
+$('disconnect').onclick = () => {
+  if ($('disconnect').disabled) return;
+  confirmConnection('Disconnect', 'Disconnect from the current packet stream?',
+    () => api('disconnect', {}));
+};
 $('producer-info').onclick = () => $('producer-details').showModal();
+
+function receivedTime(item) {
+  const value = item.json.created_at || item.receivedAt;
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const pad = number => String(number).padStart(2, '0');
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+    + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+}
 
 async function refresh() {
   const request = ++revision;
@@ -128,9 +164,9 @@ async function refresh() {
     $('packets').replaceChildren();
     for (const item of status.recent) {
       const entry = $('packets').insertRow();
-      entry.insertCell().textContent = item.json.sequence ?? '—';
+      entry.insertCell().textContent = receivedTime(item);
       const receiver = item.json.receiver;
-      entry.insertCell().textContent = receiver?.interface || receiver?.station || '—';
+      entry.insertCell().textContent = receiver?.station || '—';
       entry.insertCell().textContent = item.text || item.type;
       const button = document.createElement('button');
       button.textContent = 'Inspect';

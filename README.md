@@ -150,6 +150,61 @@ that resembles RXT is ambiguous on these inputs and is retained as packet
 data. LoRa metric extraction, firmware and Graywolf interoperability testing,
 and decoded APRS convenience fields are outside this implementation.
 
+## Transmission
+
+All six input types can also transmit. On the server management page, enable
+TX for the intended connection under **Transmission** and save its transmit
+spacing. The default spacing is 1000 ms. Every connection has a FIFO queue
+of 100 waiting packets, plus at most one write in progress. Disconnected or
+full connections reject new submissions. A failed write is recorded without
+automatic retransmission because delivery could already have occurred.
+
+Create a transmitting client, choose its allowed connections, and copy the
+one-time API token into the Java client's **Configuration** page. On
+**Packets**, use **Load connections**, select the intended transport, enter a
+complete TNC2 packet string and press **Send**. **Check status** retrieves the
+result. **Retry same request** preserves the original packet, target and ID.
+Pressing Send creates a new request and can transmit again.
+
+Tokens are random 256-bit credentials. The server saves their SHA-256 hashes,
+client IDs, enabled states and permissions alongside connection settings in
+`connections.json.tx.json`. Use the client selector to disable a credential
+or rotate its token. Rotation preserves the client ID and retained request
+results. The Java client keeps the token in its password field for the current
+page session. It does not write it to disk or browser storage.
+
+The TX endpoints use `Authorization: Bearer <token>`:
+
+* `POST /api/v1/aprs/tx` accepts the protocol's `tx_request` object with
+  an additional required `connection_id` UUID from the feed directory.
+* `GET /api/v1/aprs/tx/{request_id}` returns that client's latest result.
+
+Results use queued, sent, rejected and failed. Sent means the transport write
+completed. Queued requests are rechecked for client/connection authorization
+before writing. Results and duplicate protection stay in RAM, with terminal
+results retained for one hour and a server-wide maximum of 10,000 retained
+requests. The per-client rate limit is 60 new IDs per minute. Identical
+retries return the existing result and changed content under the same ID
+returns HTTP 409. Request and result state expires on server restart.
+The priority option is accepted as a hint and packets are written in FIFO
+order. RXT appending is rejected.
+
+The server accepts arbitrary source callsigns and paths that the selected
+transport can encode. KISS requires AX.25 callsigns and SSIDs. Kenwood command
+mode sets MYCALL and UNPROTO for the request and restores its configured
+MYCALL afterward. Kenwood information is limited to 255 printable ASCII
+bytes. The radio can impose further restrictions. APRS-IS transmission
+requires an upstream passcode permitting a verified login.
+
+For TLS on the packet API listener, set `APRSJS_API_TLS_CERTIFICATE` to a PEM
+certificate/chain file and `APRSJS_API_TLS_KEY` to its PEM private key.
+Select HTTPS in the Java client's Configuration page and use a certificate
+trusted by the Java runtime. Without these settings the API uses HTTP.
+The protocol requires transport security for remote TX, including LAN
+connections. Configure HTTPS or terminate TLS at a trusted proxy when using
+TX across the LAN. The management listener supports Spring Boot's normal
+`server.ssl.*` settings independently.
+
 ## License and provenance
 
 APRS JSON Server is licensed under the GNU General Public License version 3.

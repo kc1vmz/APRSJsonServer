@@ -23,5 +23,6 @@ import java.io.IOException;
 interface Transport extends AutoCloseable {
     void connect() throws IOException, InterruptedException;
     byte[] read() throws IOException;
+    void send(TransmitPacket packet) throws IOException;
     void close();
 }

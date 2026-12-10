@@ -29,6 +29,7 @@ final class SerialTransport implements Transport {
     private SerialPort serial;
     private PacketReader reader;
     private KenwoodSession kenwood;
+    private OutputStream output;
     private boolean closed;
 
     SerialTransport(Connection config) {
@@ -37,7 +38,6 @@ final class SerialTransport implements Transport {
 
     @Override
     public void connect() throws IOException, InterruptedException {
-        OutputStream output;
         synchronized (this) {
             if (closed) throw new IOException("Stopped");
             serial = SerialPort.getCommPort(config.serialDevice());
@@ -75,6 +75,17 @@ final class SerialTransport implements Transport {
     @Override
     public byte[] read() throws IOException {
         return reader.read();
+    }
+
+    @Override
+    public synchronized void send(TransmitPacket packet) throws IOException {
+        if (closed) throw new IOException("Serial connection closed");
+        if (kenwood != null) kenwood.send(packet);
+        else {
+            output.write(config.type() == Connection.Type.KISS_SERIAL ? packet.kiss() : packet.raw());
+            if (config.type() == Connection.Type.TNC2_SERIAL) output.write(new byte[] {13, 10});
+            output.flush();
+        }
     }
 
     @Override

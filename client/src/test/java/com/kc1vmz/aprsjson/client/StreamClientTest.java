@@ -37,6 +37,7 @@ class StreamClientTest {
             await().atMost(Duration.ofSeconds(8)).untilAsserted(() -> {
                 var status = client.status();
                 assertThat(status.state()).isEqualTo("Connected");
+                assertThat(status.streamUrl().toString()).isEqualTo("http://127.0.0.1/api/v1/aprs/stream?test=1");
                 assertThat(status.packets()).isEqualTo(4);
                 assertThat(status.sequenceGaps()).isZero();
                 assertThat(resumedQuery.get()).isEqualTo("test=1&after=cursor%3A%2B%26");

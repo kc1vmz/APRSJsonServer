@@ -6,6 +6,15 @@
 </head>
 <body>
 <h1>APRS JSON Server</h1>
+<nav id="pages" aria-label="Main navigation">
+<a href="#identity-page" aria-current="page">Identity</a>
+<a href="#communications-page">Communications</a>
+<a href="#statistics-page">Statistics</a>
+<a href="#transmission-page">Transmission</a>
+<a href="#help-page">Help</a>
+</nav>
+<main>
+<div id="identity-page">
 <form id="producer-settings">
 <h2>Producer identity</h2>
 <label>Producer station <input id="producer-station" maxlength="80" required disabled></label>
@@ -13,7 +22,8 @@
 <button id="save-producer" disabled>Save producer settings</button>
 <output id="producer-status" aria-live="polite"></output>
 </form>
-<section>
+</div>
+<section id="communications-page" hidden>
 <header><h2>Communication settings</h2><button id="add">Add connection</button></header>
 <output id="status" aria-live="polite"></output>
 <div class="scroll"><table>
@@ -21,12 +31,41 @@
 <tbody id="sources"></tbody>
 </table></div>
 </section>
-<section>
+<section id="statistics-page" hidden>
 <h2>Statistics</h2><p id="totals"></p>
 <div class="scroll"><table>
 <thead><tr><th>Connection</th><th>Received</th><th>Packets in last minute</th><th>Rejected by packet limits</th><th>Connection failures</th><th>Direct feed subscribers</th></tr></thead>
 <tbody id="statistics"></tbody>
 </table></div>
+</section>
+<div id="transmission-page" hidden>
+<section>
+<h2>Communication transmission</h2>
+<p>Each connection queues up to 100 packets. Sent means the transport write completed.</p>
+<div class="scroll"><table>
+<thead><tr><th>Communication name</th><th>Transmit enabled</th><th>Spacing (ms)</th><th>Actions</th></tr></thead>
+<tbody id="tx-policies"></tbody>
+</table></div>
+</section>
+<section>
+<header><h2>Transmitting clients</h2><button type="button" id="tx-new-client">New Client</button></header>
+<div class="scroll"><table>
+<thead><tr><th>Client</th><th>Enabled</th><th>Actions</th></tr></thead>
+<tbody id="tx-clients"></tbody>
+</table></div>
+</section>
+<output id="tx-feedback" aria-live="polite"></output>
+</div>
+<div id="help-page" hidden>
+<section>
+<h2>Description</h2>
+<p>The APRS JSON Server is an implementation of the LoRa APRS JSON Protocol for receive and transmit.</p>
+<p>You can configure multiple communication methods (APRS-IS, TNC2, KISS, Kenwood) and receive and transmit packets through the APRS JSON protocol with them. The packet feeds can be aggregated or used individually.</p>
+<p>For a client to transmit packets, a client key must be assigned and used for authentication.</p>
+</section>
+<section>
+<h2>References</h2>
+<p>Refer to <a href="https://github.com/moricef/LoRa_APRS_JSON_Protocol" target="_blank" rel="noopener">https://github.com/moricef/LoRa_APRS_JSON_Protocol</a> for the LoRa APRS JSON Protocol.</p>
 </section>
 <section aria-labelledby="application-information">
 <h2 id="application-information">Application information</h2>
@@ -37,6 +76,26 @@
 <p><a id="application-website" target="_blank" rel="noopener"></a></p>
 <p id="application-info-error" role="status" hidden>Application information is unavailable.</p>
 </section>
+</div>
+</main>
+<dialog id="tx-action-dialog" aria-labelledby="tx-action-title">
+<h2 id="tx-action-title"></h2>
+<form id="tx-action-form">
+<p id="tx-action-message" hidden></p>
+<label id="tx-name-field" hidden>Name <input id="tx-client-name" maxlength="80" required disabled></label>
+<label id="tx-enabled-field" class="checkbox-label" hidden><input id="tx-client-enabled" type="checkbox" disabled> Enabled</label>
+<fieldset id="tx-permissions" hidden><legend>Allowed connections</legend></fieldset>
+<label id="tx-spacing-field" hidden>Transmit spacing (ms) <input id="tx-spacing-value" type="number" min="0" max="60000" required disabled></label>
+<output id="tx-action-error" aria-live="polite"></output>
+<div class="actions"><button id="tx-action-ok">OK</button><button id="tx-action-cancel" type="button">Cancel</button></div>
+</form>
+</dialog>
+<dialog id="tx-token-dialog" aria-labelledby="tx-token-title">
+<h2 id="tx-token-title">Client API token</h2>
+<p>Copy this token into the Java client. It is shown once and only its hash is saved.</p>
+<label>Token <input id="tx-token" readonly></label>
+<form method="dialog"><button>Close</button></form>
+</dialog>
 <dialog id="editor">
 <h2 id="editor-title">Add connection</h2>
 <form id="settings">
@@ -70,5 +129,6 @@
 <div class="actions"><button type="submit">Save</button><button type="button" id="cancel">Cancel</button></div>
 </form>
 </dialog>
+<script defer src="/transmission.js"></script>
 </body>
 </html>

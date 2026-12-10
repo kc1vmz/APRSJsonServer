@@ -50,6 +50,7 @@ final class Feed {
     private long sequence;
     private long disconnectedSlowClients;
     private boolean closed;
+    private boolean txEnabled;
 
     Feed(ObjectMapper mapper, Supplier<String> station, long bootTime, String feedId, int historyDepth) {
         this.mapper = mapper;
@@ -89,9 +90,14 @@ final class Feed {
                 var hello = control("hello");
                 hello.put("latest_sequence", sequence);
                 hello.put("producer", Map.of("station", station.get(), "software", "APRSJsonServer"));
-                hello.put("capabilities", Map.of("events", List.of("rx", "heartbeat", "gap", "error"),
-                        "features", List.of("history_resume"), "transports", List.of("ndjson-http"),
-                        "history_events", historyDepth, "max_record_bytes", MAX_RECORD_BYTES));
+                var capabilities = new LinkedHashMap<String, Object>();
+                capabilities.put("events", List.of("rx", "heartbeat", "gap", "error"));
+                capabilities.put("features", txEnabled ? List.of("history_resume", "tx") : List.of("history_resume"));
+                capabilities.put("transports", List.of("ndjson-http"));
+                capabilities.put("history_events", historyDepth);
+                capabilities.put("max_record_bytes", MAX_RECORD_BYTES);
+                if (txEnabled) capabilities.put("tx_status_ttl_ms", TransmissionService.STATUS_TTL_MS);
+                hello.put("capabilities", capabilities);
                 initial.add(encode(hello));
                 if (after != null) prepareReplay(after, initial);
                 subscriber.lastSent = System.nanoTime();
@@ -178,6 +184,10 @@ final class Feed {
 
     synchronized int historyDepth() {
         return historyDepth;
+    }
+
+    synchronized void enableTransmission(boolean enabled) {
+        txEnabled = enabled;
     }
 
     synchronized void resizeHistory(int depth) {

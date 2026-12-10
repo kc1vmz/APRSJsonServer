@@ -20,3 +20,10 @@
   text-decoration: none;
 }
 
+#producer-details form[method="dialog"],
+#details form[method="dialog"] {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+

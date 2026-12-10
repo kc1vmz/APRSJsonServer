@@ -67,6 +67,17 @@ final class SocketTransport implements Transport {
     }
 
     @Override
+    public synchronized void send(TransmitPacket packet) throws IOException {
+        var output = socket.getOutputStream();
+        if (config.type() == Connection.Type.KISS_TCP) output.write(packet.kiss());
+        else {
+            output.write(packet.raw());
+            output.write(new byte[] {13, 10});
+        }
+        output.flush();
+    }
+
+    @Override
     public void close() {
         try {
             socket.close();

@@ -1,4 +1,18 @@
 const $ = id => document.getElementById(id);
+const pageLinks = [...$('pages').querySelectorAll('a')];
+
+function showPage() {
+  const selected = pageLinks.find(link => link.hash === location.hash) || pageLinks[0];
+  for (const link of pageLinks) {
+    $(link.hash.slice(1)).hidden = link !== selected;
+    if (link === selected) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+
+window.addEventListener('hashchange', showPage);
+showPage();
+
 const form = $('settings');
 const fields = form.elements;
 const types = {

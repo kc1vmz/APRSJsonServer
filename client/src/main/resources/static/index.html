@@ -8,6 +8,7 @@
 <h1>APRS JSON Client</h1>
 <nav id="pages" aria-label="Main navigation">
 <a href="#packets-page" aria-current="page">Packets</a>
+<a href="#transmit-page">Transmit</a>
 <a href="#configuration-page">Configuration</a>
 <a href="#help-page">Help</a>
 </nav>
@@ -15,12 +16,14 @@
 <div id="configuration-page" hidden>
 <form id="connection">
 <div class="row">
+<label>Protocol <select id="server-scheme"><option value="http">HTTP</option><option value="https">HTTPS</option></select></label>
 <label>Server address <input id="server-address" value="127.0.0.1" required></label>
 <label>Packet API port <input id="server-port" type="number" min="1" max="65535" required></label>
 </div>
 <div class="actions"><button id="discover" type="button">Discover feeds</button></div>
 <label id="feed-label" hidden>Feed <select id="feed"></select></label>
 <label>Custom NDJSON stream URL (optional) <input id="stream" type="url"></label>
+<label>TX API token <input id="tx-api-token" type="password" autocomplete="off"></label>
 <p id="state"></p>
 <div class="actions">
 <button id="connect" type="submit" disabled>Connect</button>
@@ -30,33 +33,63 @@
 <output id="notice" aria-live="polite"></output>
 </form>
 </div>
+<div id="transmit-page" hidden>
+<form id="tx-compose">
+<h2>Transmit packet</h2>
+<label id="tx-destination-label" hidden>Connection <select id="tx-destination" disabled></select></label>
+<p id="tx-connection-status" aria-live="polite">Open this page to load the server connection.</p>
+<button type="button" id="tx-load">Refresh connections</button>
+<label>Raw packet text <input id="tx-packet" maxlength="4096" required placeholder="N0CALL&gt;APRS:Hello"></label>
+<label>Request ID <input id="tx-request-id" readonly></label>
+<button id="tx-send" disabled>Send</button><button type="button" id="tx-retry">Retry same request</button>
+<button type="button" id="tx-check">Check status</button>
+<pre id="tx-result" aria-live="polite"></pre>
+</form>
+</div>
 <section id="packets-page">
 <h2>Recent packets and events</h2>
 <div class="scroll"><table>
-<thead><tr><th>Sequence</th><th>Source</th><th>Packet or event</th><th>Details</th></tr></thead>
+<thead><tr><th>Received time</th><th>Source</th><th>Packet or event</th><th>Details</th></tr></thead>
 <tbody id="packets"></tbody>
 </table></div>
 </section>
-<section id="help-page" hidden>
-<h2 id="application-name">Application information</h2>
-<p id="application-version"></p>
-<h3>Description</h3>
+<div id="help-page" hidden>
+<section>
+<h2>Description</h2>
 <p>Connect to an APRS JSON server to discover feeds and view live APRS packets and stream events. Inspect packet bytes and JSON to verify what the server sends.</p>
-<h3>Copyright and license</h3>
+</section>
+<section>
+<h2>References</h2>
+<p>Refer to <a href="https://github.com/moricef/LoRa_APRS_JSON_Protocol" target="_blank" rel="noopener">https://github.com/moricef/LoRa_APRS_JSON_Protocol</a> for the LoRa APRS JSON Protocol.</p>
+</section>
+<section>
+<h2>Application information</h2>
+<p id="application-name"></p>
+<p id="application-version"></p>
 <p id="application-copyright"></p>
 <p><a id="application-license"></a></p>
 <p><a id="application-website" target="_blank" rel="noopener"></a></p>
 <p id="application-info-error" role="status" hidden>Application information is unavailable.</p>
 </section>
+</div>
 </main>
 <dialog id="producer-details" aria-labelledby="producer-title">
 <h2 id="producer-title">Producer info</h2>
 <pre id="hello"></pre>
 <form method="dialog"><button>Close</button></form>
 </dialog>
+<dialog id="connection-confirmation" aria-labelledby="connection-confirmation-title">
+<h2 id="connection-confirmation-title"></h2>
+<p id="connection-confirmation-message"></p>
+<div class="actions">
+<button id="connection-confirmation-ok" type="button">OK</button>
+<button id="connection-confirmation-cancel" type="button" autofocus>Cancel</button>
+</div>
+</dialog>
 <dialog id="details">
 <h2>Event details</h2><pre id="raw"></pre><pre id="json"></pre>
 <form method="dialog"><button>Close</button></form>
 </dialog>
+<script defer src="/transmission.js"></script>
 </body>
 </html>
